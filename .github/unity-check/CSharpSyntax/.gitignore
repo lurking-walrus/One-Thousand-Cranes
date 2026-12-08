@@ -1,0 +1,4 @@
+# Keep this project file even where a Unity .gitignore excludes *.csproj.
+!CSharpSyntax.csproj
+bin/
+obj/
