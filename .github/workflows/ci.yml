@@ -1,0 +1,47 @@
+name: CI
+
+# One Thousand Cranes is a Unity 5.2 project, kept for reference. CI cannot open it in the
+# Unity editor, so it checks what it can cheaply: the project's files and the
+# syntax of its C# scripts. See .github/unity-check/.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # A required status check. Don't add a path filter or a job-level `if:`: a
+  # required check that never reports blocks every merge.
+  unity-project:
+    name: Unity project (meta files, C# syntax)
+    runs-on: ${{ fromJSON(vars.USE_SELF_HOSTED_RUNNER != 'false' && github.event.repository.private && '["self-hosted","Linux"]' || '["ubuntu-latest"]') }}
+    timeout-minutes: 10
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # No lockfile or pyproject to key a cache on.
+          enable-cache: false
+
+      # Every .meta file parses, has a unique guid and sits next to its asset;
+      # ProjectVersion.txt names an editor; no merge-conflict markers.
+      - name: Project files
+        run: uv run --no-project --with pyyaml==6.0.3 python .github/unity-check/check_project.py
+
+      # Roslyn parses every script under Assets/ as C# 4 with the editor's
+      # #if symbols. The .NET SDK ships on GitHub's Ubuntu images.
+      - name: C# syntax (Roslyn)
+        run: dotnet run --project .github/unity-check/CSharpSyntax -- .
